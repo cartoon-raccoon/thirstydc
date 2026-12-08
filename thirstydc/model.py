@@ -192,7 +192,7 @@ def merge_towers(*towers):
     return merged
 
 
-def tower_water(towers, temp, rh, mode, f_dry=0.0):
+def tower_water(towers, temp, rh, mode):
     """
     Calculate the water usage (in L) of the towers returned by the cooling models.
 
@@ -211,18 +211,18 @@ def tower_water(towers, temp, rh, mode, f_dry=0.0):
     water = 0
     stats = {}
     for name, (heat, consts) in towers.items():
-        w, latent_frac, t_exit = water_usage(heat, temp, rh, f_dry, consts)
+        w, latent_frac, t_exit = water_usage(heat, temp, rh, consts)
         water = water + w
         stats[name] = (latent_frac, t_exit)
 
     return water, stats
 
 
-def water_usage(e_it, temp, rh, f_dry, consts=None):
+def water_usage(e_it, temp, rh, consts=None):
     """
-    Given energy (in kWh), dry heat loss (dimensionless fraction from 0.0 to 1.0),
-    ambient dry-bulb temperature (in degrees C) and relative humidity (0.0-1.0),
-    calculate the water loss in L for that timestep and the tower exit air temperature (in C).
+    Given the heat sent to the tower (in kWh), ambient dry-bulb temperature (in degrees C)
+    and relative humidity (0.0-1.0), calculate the water loss in L for that timestep,
+    the latent heat fraction, and the tower exit air temperature (in C).
     """
     c = consts or Consts()
 
@@ -256,16 +256,12 @@ def water_usage(e_it, temp, rh, f_dry, consts=None):
 
     # Step 4: Overall Water Use
 
-    # fixme: this fails if f_dry ever becomes a pd.Series.
-    # currently, f_dry is a constant, since we do not specifically account for variations in dry cooling,
-    # but if it ever does become a variable, we need to do something similar to `evap =` below.
-    tower_heat = (1 - f_dry) * e_it
     # we need this if-else expression for the case where temp and rh are non-constant pd.Series.
     # overloaded multiplication of a pd.Series by a pd.DataFrame matches column-wise, which leads
     # to garbage data. So, we need to specify the axis to multiply on, so we have to call .mul directly.
-    evap = (tower_heat.mul(latent_frac, axis=0) 
-            if isinstance(tower_heat, pd.DataFrame) 
-            else latent_frac * tower_heat) * (3.6 / c.H_FG)
+    evap = (e_it.mul(latent_frac, axis=0)
+            if isinstance(e_it, pd.DataFrame)
+            else latent_frac * e_it) * (3.6 / c.H_FG)
     
     # https://h2ocooling.com/cooling-tower-blowdown-calculation/
     blowdown = evap / (c.COC - 1)
@@ -274,7 +270,7 @@ def water_usage(e_it, temp, rh, f_dry, consts=None):
     return total, latent_frac, t_exit
 
 
-def sweep(e_it, temp_range, rh_range, f_dry, nsteps) -> pd.DataFrame:
+def sweep(e_it, temp_range, rh_range, nsteps) -> pd.DataFrame:
     """
     Perform a "full" sweep: sweep the model over every (temperature, relative humidity) pair.
 
@@ -302,7 +298,7 @@ def sweep(e_it, temp_range, rh_range, f_dry, nsteps) -> pd.DataFrame:
     t_dry = t_grid.ravel()
     rh = rh_grid.ravel()
 
-    water_use, latent_frac, t_exit = water_usage(e_it, t_dry, rh, f_dry)
+    water_use, latent_frac, t_exit = water_usage(e_it, t_dry, rh)
 
     return pd.DataFrame({
         "t_dry": t_dry,
@@ -313,7 +309,7 @@ def sweep(e_it, temp_range, rh_range, f_dry, nsteps) -> pd.DataFrame:
     })
 
 
-def min_sweep(e_it, temp_range, rh_range, f_dry, nsteps) -> tuple[pd.DataFrame, pd.DataFrame]:
+def min_sweep(e_it, temp_range, rh_range, nsteps) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Perform a "min" sweep: sweep the model over temperature and humidity separately,
     while holding the other constant.
@@ -342,8 +338,8 @@ def min_sweep(e_it, temp_range, rh_range, f_dry, nsteps) -> tuple[pd.DataFrame, 
     temps = np.linspace(temp_range[0], temp_range[1], nsteps + 1)
     rhs = np.linspace(rh_range[0], rh_range[1], nsteps + 1)
 
-    water_temp, latent_frac_temp, t_exit_temp = water_usage(e_it, temps, rh_mean, f_dry)
-    water_rh, latent_frac_rh, t_exit_rh = water_usage(e_it, temp_mean, rhs, f_dry)
+    water_temp, latent_frac_temp, t_exit_temp = water_usage(e_it, temps, rh_mean)
+    water_rh, latent_frac_rh, t_exit_rh = water_usage(e_it, temp_mean, rhs)
 
     temp_df = pd.DataFrame({
         "t_dry": temps,
@@ -362,23 +358,6 @@ def min_sweep(e_it, temp_range, rh_range, f_dry, nsteps) -> tuple[pd.DataFrame, 
     })
 
     return temp_df, rh_df
-
-    # n = nsteps + 1
-    
-    # # run 1: vary temperature, hold humidity at its mean
-    # # run 2: vary humidity, hold temperature at its mean
-    # t_dry = np.concatenate([temps, np.full(n, temp_mean)])
-    # rh = np.concatenate([np.full(n, rh_mean), rhs])
-
-    # water_use, latent_frac, t_exit = water_usage(e_it, t_dry, rh, f_dry)
-
-    # return pd.DataFrame({
-    #     "t_dry": t_dry,
-    #     "rh": rh,
-    #     "water_use": water_use,
-    #     "latent_frac": latent_frac,
-    #     "t_exit": t_exit,
-    # })
 
 
 

@@ -54,8 +54,6 @@ dry-approach = 5
 temp = 25.0
 # Relative humidity, as a fraction between 0.0 and 1.0.
 humidity = 0.6
-# Constant dry heat fraction.
-f-dry = 0.0
 
 # constants used by the model, added here for tunability.
 [parameters.constants]

@@ -36,7 +36,6 @@ from . import model
 from .config import (
     DEFAULT_RH,
     DEFAULT_TEMP_C,
-    DEFAULT_F_DRY,
     DEFAULT_EXECUTABLE,
     OUTPUT_DIR,
     WORKLOADS,
@@ -97,7 +96,7 @@ def valuerange(parse_one):
 
 def cmd_run(args):
     """Generate the inputs, run OpenDC and post-process each run."""
-    params = Params(args.temp, args.humidity, args.f_dry)
+    params = Params(args.temp, args.humidity)
 
     workloads = [
         Workload(WorkloadName(name), args.hosts, args.regions, params)
@@ -111,7 +110,7 @@ def cmd_run(args):
 def cmd_sweep(args):
     """Sweep the water model and export the results to output/sweep.parquet"""
 
-    sweep = Sweep(args.energy, args.temp, args.humidity, args.f_dry, args.steps)
+    sweep = Sweep(args.energy, args.temp, args.humidity, args.steps)
 
     if args.min:
         sweep.min_run()
@@ -133,8 +132,6 @@ def construct_parser():
                             help=f"constant dry-bulb temperature in deg C (default: {DEFAULT_TEMP_C})")
     run_parser.add_argument("-r", "--humidity", type=fraction, default=DEFAULT_RH,
                             help=f"constant relative humidity, 0.0 to 1.0 (default: {DEFAULT_RH})")
-    run_parser.add_argument("-d", "--f-dry", type=fraction, default=DEFAULT_F_DRY,
-                            help="dry heat fraction, between 0.0 and 1.0")
     run_parser.set_defaults(func=cmd_run)
 
     sweep_parser = subparsers.add_parser("sweep", help="sweep the water model over temperature and humidity")
@@ -146,8 +143,6 @@ def construct_parser():
                               help="dry-bulb temperature range in deg C, each value -20 to +50")
     sweep_parser.add_argument("-r", "--humidity", type=valuerange(fraction), required=True, metavar="START,END",
                               help="relative humidity range, each value 0.0 to 1.0")
-    sweep_parser.add_argument("-d", "--f-dry", type=fraction, default=DEFAULT_F_DRY,
-                              help="dry heat fraction, between 0.0 and 1.0")
     sweep_parser.add_argument("-m", "--min", action="store_true",
                               help="additionally run a min sweep, defaults to just a full sweep")
     sweep_parser.set_defaults(func=cmd_sweep)

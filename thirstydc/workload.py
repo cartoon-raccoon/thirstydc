@@ -8,7 +8,6 @@ from .config import (
     DEFAULT_WORKLOADS,
     DEFAULT_TEMP_C,
     DEFAULT_RH,
-    DEFAULT_F_DRY,
     DEFAULT_TRACE_FILENAME,
     OUTPUT_FILEEXT,
     OUTPUT_DIR,
@@ -67,14 +66,13 @@ class Params:
     """
     Parameters that control the model. Per-workload.
     """
-    def __init__(self, temp=None, rh=None, f_dry=None):
+    def __init__(self, temp=None, rh=None):
         self.temp = DEFAULT_TEMP_C if temp is None else temp
         self.rh = DEFAULT_RH if rh is None else rh
-        self.f_dry = DEFAULT_F_DRY if f_dry is None else f_dry
 
 
     def __repr__(self):
-        return f"(temp={self.temp}, rh={self.rh}, f_dry={self.f_dry})"
+        return f"(temp={self.temp}, rh={self.rh})"
 
 
 class Workload:
@@ -126,7 +124,7 @@ class Workload:
 
         run = run_output_dir(self.name.value, hosts, region)
 
-        results = parquet.process_results(str(self.name), run, self.params.temp, self.params.rh, self.params.f_dry)
+        results = parquet.process_results(str(self.name), run, self.params.temp, self.params.rh)
 
         output_file = run / (DEFAULT_TRACE_FILENAME + OUTPUT_FILEEXT)
 

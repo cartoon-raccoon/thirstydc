@@ -5,11 +5,10 @@ from . import model
 from .config import OUTPUT_DIR, OUTPUT_FILEEXT
 
 class Sweep:
-    def __init__(self, energy, temp_range, rh_range, f_dry, nsteps):
+    def __init__(self, energy, temp_range, rh_range, nsteps):
         self.e_it = energy
         self.temp_range = temp_range
         self.rh_range = rh_range
-        self.f_dry = f_dry
         self.nsteps = nsteps
         self.full_data = None
         self.min_data = None
@@ -17,35 +16,32 @@ class Sweep:
 
     def name(self, min=False, var=None) -> str:
         if not min:
-            return "sweep_{}kWh_{}-{}C_{}-{}_{}_x{}".format(
+            return "sweep_{}kWh_{}-{}C_{}-{}_x{}".format(
                 self.e_it,
                 self.temp_range[0],
                 self.temp_range[1],
                 self.rh_range[0],
                 self.rh_range[1],
-                self.f_dry,
                 self.nsteps
             )
         else:
             if var is None:
-                return "minsweep_{}kWh_{}-{}C_{}-{}_{}_x{}".format(
+                return "minsweep_{}kWh_{}-{}C_{}-{}_x{}".format(
                     self.e_it,
                     self.temp_range[0],
                     self.temp_range[1],
                     self.rh_range[0],
                     self.rh_range[1],
-                    self.f_dry,
                     self.nsteps
                 )
             
-            return "minsweep_{}_{}kWh_{}-{}C_{}-{}_{}_x{}".format(
+            return "minsweep_{}_{}kWh_{}-{}C_{}-{}_x{}".format(
                 var,
                 self.e_it,
                 self.temp_range[0],
                 self.temp_range[1],
                 self.rh_range[0],
                 self.rh_range[1],
-                self.f_dry,
                 self.nsteps
             )
 
@@ -65,11 +61,11 @@ class Sweep:
 
     def run(self):
         """Run the model sweep, saving the results internally."""
-        self.full_data = model.sweep(self.e_it, self.temp_range, self.rh_range, self.f_dry, self.nsteps)
+        self.full_data = model.sweep(self.e_it, self.temp_range, self.rh_range, self.nsteps)
 
     def min_run(self):
         """Run the min sweep, saving the results internally."""
-        self.min_data = model.min_sweep(self.e_it, self.temp_range, self.rh_range, self.f_dry, self.nsteps)
+        self.min_data = model.min_sweep(self.e_it, self.temp_range, self.rh_range, self.nsteps)
 
 
     def get_data(self) -> pd.DataFrame:

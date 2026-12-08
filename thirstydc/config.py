@@ -220,8 +220,6 @@ DEFAULT_TEMP_C = get_parameter("temp", 25.0, temperature)
 
 DEFAULT_RH = get_parameter("humidity", 0.6, fraction)
 
-DEFAULT_F_DRY = get_parameter("f-dry", 0.0, fraction)
-
 def get_constant(const, default, validate):
     try:
         return validate(CONFIG.get("parameters", {}).get("constants", {}).get(const, default))

@@ -152,12 +152,10 @@ def main():
                         help="dry-bulb temperature range in deg C (default -20-50C)")
     parser.add_argument("-r", "--humidity", type=valuerange(fraction), default=(0.0, 1.0), metavar="START,END",
                         help="relative humidity as a fraction (default 0.0-1.0)")
-    parser.add_argument("-d", "--f-dry", type=fraction, default=0.0,
-                        help="dry heat fraction, between 0.0 and 1.0")
 
     args = parser.parse_args()
 
-    sweep = Sweep(args.energy, args.temp, args.humidity, args.f_dry, args.steps)
+    sweep = Sweep(args.energy, args.temp, args.humidity, args.steps)
 
     sweep.run()
     sweep.min_run()

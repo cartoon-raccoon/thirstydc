@@ -12,7 +12,7 @@ def _pivot(samples: pd.DataFrame, column: str) -> pd.DataFrame:
     return samples.pivot(index="timestamp", columns="host_id", values=column).sort_index()
 
 
-def process_results(workload: str, run: Path, db_temp, rh, f_dry: float) -> pd.DataFrame:
+def process_results(workload: str, run: Path, db_temp, rh) -> pd.DataFrame:
     """
     Processes OpenDC's output for that run, combining in weather data (if present), and returning
     the results in a single DataFrame.
@@ -89,7 +89,7 @@ def process_results(workload: str, run: Path, db_temp, rh, f_dry: float) -> pd.D
         # diagnostics with the same name are the same, since they only depend on the weather
         diagnostics = {**diagnostics, **gpu_diag}
 
-    water, tower_stats = model.tower_water(towers, db_temp, rh, tower_mode(), f_dry)
+    water, tower_stats = model.tower_water(towers, db_temp, rh, tower_mode())
     water.columns = water.columns.map(names).rename("host")
 
     tower_columns = {}
