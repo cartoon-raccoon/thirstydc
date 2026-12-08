@@ -17,7 +17,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from thirstydc.sweep import Sweep
+from thirstydc.sweep import Sweep, CoolingSweep
 from thirstydc.main import (
     valuerange, temperature, fraction, positive_float, positive_int
 )
@@ -148,19 +148,31 @@ def main():
                         help="number of steps to use in the sweep (default 100)")
     parser.add_argument("-e", "--energy", type=positive_float, default=100.0,
                         help="energy to use in kWh (default 100)")
-    parser.add_argument("-t", "--temp", type=valuerange(temperature), default=(-20, 50), metavar="START,END",
+    parser.add_argument("-t", "--temp-range", type=valuerange(temperature), default=(-20, 50), metavar="START,END",
                         help="dry-bulb temperature range in deg C (default -20-50C)")
-    parser.add_argument("-r", "--humidity", type=valuerange(fraction), default=(0.0, 1.0), metavar="START,END",
+    parser.add_argument("-r", "--humidity-range", type=valuerange(fraction), default=(0.0, 1.0), metavar="START,END",
                         help="relative humidity as a fraction (default 0.0-1.0)")
+    parser.add_argument("-T", "--temperature", type=temperature, default=None,
+                        help="fixed temperature for the cooling sweep")
+    parser.add_argument("-R", "--humidity", type=fraction, default=None,
+                        help="fixed humidity for the cooling sweep")
+    parser.add_argument("-m", "--mode", type=str, default=None,
+                            help="tower cooling mode")
 
     args = parser.parse_args()
 
-    sweep = Sweep(args.energy, args.temp, args.humidity, args.steps)
+    sweep = Sweep(args.energy, args.temp_range, args.humidity_range, args.steps)
 
     sweep.run()
     sweep.min_run()
 
     sweep.write_to_file()
+
+    coolingsweep = CoolingSweep(args.energy, args.steps, args.temperature, args.humidity, args.mode)
+
+    coolingsweep.run()
+
+    coolingsweep.write_to_file()
 
     generate_contours(sweep)
     generate_lineplots(sweep)

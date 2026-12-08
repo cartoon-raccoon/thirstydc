@@ -2,9 +2,13 @@ from pathlib import Path
 import pandas as pd
 
 from . import model
-from .config import OUTPUT_DIR, OUTPUT_FILEEXT
+from .config import OUTPUT_DIR, OUTPUT_FILEEXT, DEFAULT_TEMP_C, DEFAULT_RH, tower_mode
 
 class Sweep:
+    """
+    A sweep operation over the model, with respect to weather.
+    """
+
     def __init__(self, energy, temp_range, rh_range, nsteps):
         self.e_it = energy
         self.temp_range = temp_range
@@ -97,3 +101,53 @@ class Sweep:
             output_path = self.output_filepath(True, "rh")
             self.min_data[1].to_parquet(output_path, index=False)
 
+class CoolingSweep:
+    """
+    A sweep across the model, with respect to cooling technology.
+    """
+
+    def __init__(self, energy, nsteps, temp=None, rh=None, mode=None):
+        self.e_it = energy
+        self.nsteps = nsteps
+        self.temp = temp if temp is not None else DEFAULT_TEMP_C
+        self.rh = rh if temp is not None else DEFAULT_RH
+        self.mode= mode if mode is not None else tower_mode()
+        self.data = None
+
+
+    def name(self) -> str:
+        return "coolingsweep_{}-{}kWh-{}C-{}-x{}".format(
+            self.mode,
+            self.e_it,
+            self.temp,
+            self.rh,
+            self.nsteps
+        )
+
+    def output_filepath(self) -> Path:
+        output_base = OUTPUT_DIR
+
+        output_filestr = self.name() + OUTPUT_FILEEXT
+
+        return output_base / output_filestr
+
+
+    def has_run(self) -> bool:
+        """Returns True if the sweep has already been performed."""
+        return self.data is not None
+
+
+    def run(self):
+        """Run the model sweep, saving the results internally."""
+        self.data = model.cooling_sweep(self.e_it, self.nsteps, self.temp, self.rh, self.mode)
+
+
+    def write_to_file(self):
+        """Write to a Parquet file in output/."""
+        assert self.has_run(), "Sweep has not run, cannot write to file"
+
+        if self.data is not None:
+            output_path = self.output_filepath()
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+
+            self.data.to_parquet(output_path, index=False)

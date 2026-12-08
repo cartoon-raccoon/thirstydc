@@ -360,5 +360,64 @@ def min_sweep(e_it, temp_range, rh_range, nsteps) -> tuple[pd.DataFrame, pd.Data
     return temp_df, rh_df
 
 
+def cooling_sweep(e_it, nsteps, temp=None, rh=None, mode=None):
+    """
+    Perform a sweep over cooling technology.
 
+    Sweeps the model from entirely air-cooled to entirely liquid-cooled over nsteps,
+    given a constant temperature and RH. The step is the share of IT energy on liquid-cooled
+    hardware. Liquid-cooled hardware still sends part of its heat to air cooling (see `liquid`).
 
+    Returns a Pandas DataFrame containing the following columns:
+
+    - liquid_share: the share of IT energy on liquid-cooled hardware, from 0.0 to 1.0.
+    - air_energy: the IT energy (in kWh) on air-cooled hardware.
+    - liquid_energy: the IT energy (in kWh) on liquid-cooled hardware.
+    - tower_heat: the heat (in kWh) sent to the towers.
+    - cooling_energy: the energy (in kWh) used by the cooling system.
+    - water_use: the water use (in L) for that step.
+    - wue: the water usage effectiveness, water_use / e_it (in L/kWh).
+    - pue_cooling: 1 + cooling_energy / e_it. This is a partial PUE: it only counts cooling.
+    - latent_frac, t_exit: the latent heat fraction and exit air temperature of the tower.
+      In split mode, one pair per tower, with the tower as a suffix (latent_frac_air, ...).
+    - economizer, dry_frac: the cooling model diagnostics. These are constant, since the weather is.
+    - t_dry, rh: the weather.
+    """
+
+    temp = config.DEFAULT_TEMP_C if temp is None else temp
+    rh = config.DEFAULT_RH if rh is None else rh
+    mode = config.tower_mode() if mode is None else mode
+
+    # share of IT energy on liquid-cooled hardware, from 0 (all air) to 1 (all liquid)
+    liquid_share = np.linspace(0.0, 1.0, nsteps + 1)
+    e_liq = liquid_share * e_it
+    e_air = e_it - e_liq
+
+    air_towers, air_cooling, air_diag = air(e_air, temp, rh)
+    liq_towers, liq_cooling, liq_diag = liquid(e_liq, temp, rh)
+    towers = merge_towers(air_towers, liq_towers)
+
+    water, stats = tower_water(towers, temp, rh, mode)
+    cooling_energy = air_cooling + liq_cooling
+
+    tower_columns = {}
+    for name, (latent_frac, t_exit) in stats.items():
+        suffix = "" if name == "combined" else f"_{name}"
+        tower_columns[f"latent_frac{suffix}"] = latent_frac
+        tower_columns[f"t_exit{suffix}"] = t_exit
+
+    return pd.DataFrame({
+        "liquid_share": liquid_share,
+        "air_energy": e_air,
+        "liquid_energy": e_liq,
+        "tower_heat": sum(heat for heat, _ in towers.values()),
+        "cooling_energy": cooling_energy,
+        "water_use": water,
+        "wue": water / e_it,
+        "pue_cooling": 1 + cooling_energy / e_it,
+        **tower_columns,
+        **air_diag,
+        **liq_diag,
+        "t_dry": temp,
+        "rh": rh,
+    })
