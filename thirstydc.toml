@@ -15,6 +15,37 @@ trace-filename = "thirstydc"
 workload = "workload_traces"
 carbon = "carbon_traces"
 
+# The cooling models to use for each technology.
+[cooling]
+cpu = "air"
+gpu = "liquid"
+
+# The tower model, split or combined.
+# In combined mode, both liquid cooling and air cooling heat get sent to the same tower.
+# In split mode, liquid cooling and air cooling heat get sent to their own towers.
+[models]
+tower-mode = "combined"
+
+[models.air]
+# Chiller COP.
+chiller-cop = 5
+# Chilled water supply temperature.
+water-temp = 15
+# economizer heat exchanger approach. Determines when the chiller stops to let the tower produce cold water.
+econ-approach = 3
+# Miscellaneous overhead (incurred by pumps and fans, etc.)
+overhead = 0.03
+
+[models.liquid]
+# capture fraction: the share of heat that goes into the liquid, rest to air.
+capture-frac = 0.8
+# loop supply temperature
+supply-temp = 35
+# loop range.
+loop-range = 5
+# dry cooler approach: the coldest water the dry cooler can make. degrees above dry bulb.
+dry-approach = 5
+
 # default parameters to use when not supplied
 [parameters]
 # Constant weather used by the water model if a weather trace is not provided:

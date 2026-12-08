@@ -1,9 +1,18 @@
 import numpy as np
 import pandas as pd
-
-from typing import *
+import copy
 
 from . import config
+
+AIR_CHILLER_COP = config.air_chiller_cop()
+AIR_WATER_TEMP = config.air_water_temp()
+AIR_ECON_APPROACH = config.air_econ_approach()
+AIR_OVERHEAD = config.air_overhead()
+
+LIQ_CAPTURE_FRAC = config.liq_capture_frac()
+LIQ_SUPPLY_TEMP = config.liq_supply_temp()
+LIQ_LOOP_RANGE = config.liq_loop_range()
+LIQ_DRY_APPROACH = config.liq_dry_approach()
 
 # heat of vaporization of water (in MJ/kg)
 H_FG = config.h_fg()
@@ -62,7 +71,151 @@ class Consts:
         self.APPROACH = constants.get("approach", APPROACH)
         self.RANGE = constants.get("range", RANGE)
         self.KAPPA = constants.get("kappa", KAPPA)
-        self.T_COLD_MIN = constants.get("t_cold_min", T_COLD_MIN)        
+        self.T_COLD_MIN = constants.get("t_cold_min", T_COLD_MIN)    
+
+        self.AIR_CHILLER_COP = constants.get("air_chiller_cop", AIR_CHILLER_COP)
+        self.AIR_WATER_TEMP = constants.get("air_water_temp", AIR_WATER_TEMP)
+        self.AIR_ECON_APPROACH = constants.get("air_econ_approach", AIR_ECON_APPROACH)
+        self.AIR_OVERHEAD = constants.get("air_overhead", AIR_OVERHEAD)
+
+        self.LIQ_CAPTURE_FRAC = constants.get("liq_capture_frac", LIQ_CAPTURE_FRAC)
+        self.LIQ_SUPPLY_TEMP = constants.get("liq_supply_temp", LIQ_SUPPLY_TEMP)
+        self.LIQ_LOOP_RANGE = constants.get("liq_loop_range", LIQ_LOOP_RANGE)
+        self.LIQ_DRY_APPROACH = constants.get("liq_dry_approach", LIQ_DRY_APPROACH)
+
+
+def _scale(e, factor):
+    """
+    Multiply energy by a factor. If e is a per-host DataFrame and factor is a per-timestep Series,
+    match the factor to the rows (the time axis), not the columns.
+    """
+    if isinstance(e, pd.DataFrame) and isinstance(factor, pd.Series):
+        return e.mul(factor, axis=0)
+    return e * factor
+
+
+def _where(cond, a, b):
+    """np.where, but keeps the index if cond is a Series."""
+    out = np.where(cond, a, b)
+    return pd.Series(out, index=cond.index) if isinstance(cond, pd.Series) else out
+
+
+def air(e_it, temp, rh, consts=None):
+    """
+    Air cooling: server fans, a cold room, a chiller, and a cooling tower.
+
+    When the wet bulb is low enough, the tower makes the chilled water directly
+    (water-side economizer) and the chiller is off.
+
+    Returns a tuple of:
+    - towers: {"air": (tower heat in kWh, tower constants)}.
+    - cooling energy in kWh: fans, pumps and the chiller.
+    - diagnostics: {"economizer": True where the economizer replaces the chiller}.
+    """
+    c = consts or Consts()
+    t_wb = wet_bulb(temp, rh)
+
+    # coldest water the tower must make for the economizer to replace the chiller
+    econ_floor = c.AIR_WATER_TEMP - c.AIR_ECON_APPROACH
+    econ = t_wb + c.APPROACH <= econ_floor
+
+    # fans and pumps add their own heat to the room
+    room_heat = e_it * (1 + c.AIR_OVERHEAD)
+
+    # with the chiller on, the tower also removes the compressor's heat
+    chiller_frac = _where(econ, 0.0, 1 / c.AIR_CHILLER_COP)
+    tower_heat = _scale(room_heat, 1 + chiller_frac)
+
+    cooling_energy = e_it * c.AIR_OVERHEAD + _scale(room_heat, chiller_frac)
+
+    # economizer: fans hold the tower at the economizer setpoint
+    # chiller: fans hold the tower at the chiller's minimum condenser water temperature
+    tower = copy.copy(c)
+    tower.T_COLD_MIN = _where(econ, econ_floor, c.T_COLD_MIN)
+
+    return {"air": (tower_heat, tower)}, cooling_energy, {"economizer": econ}
+
+
+def liquid(e_it, temp, rh, consts=None):
+    """
+    Liquid cooling: cold plates on a warm water loop, a dry cooler and a cooling tower in series.
+    Heat that the cold plates do not capture goes to air cooling.
+
+    The dry cooler cools the return water as far as it can. The tower removes the rest.
+
+    Returns a tuple of:
+    - towers: {"liquid": (tower heat in kWh, tower constants), "air": (...)}.
+      The "air" tower takes the heat that the cold plates do not capture.
+    - cooling energy in kWh. This only covers the air part: dry cooler fans and loop pumps are not modelled.
+    - diagnostics: {"dry_frac": share of the loop's heat that the dry cooler removes, "economizer": ...}.
+    """
+    c = consts or Consts()
+
+    e_liq = e_it * c.LIQ_CAPTURE_FRAC
+    e_air = e_it * (1 - c.LIQ_CAPTURE_FRAC)
+
+    # share of the loop's heat that the dry cooler removes
+    t_return = c.LIQ_SUPPLY_TEMP + c.LIQ_LOOP_RANGE
+    t_dry_out = temp + c.LIQ_DRY_APPROACH
+    f_dry = np.clip((t_return - t_dry_out) / c.LIQ_LOOP_RANGE, 0.0, 1.0)
+
+    # the tower takes the water from the dry cooler outlet down to the loop supply temperature
+    tower = copy.copy(c)
+    tower.T_COLD_MIN = c.LIQ_SUPPLY_TEMP
+    tower.RANGE = c.LIQ_LOOP_RANGE * (1 - f_dry)
+
+    air_towers, air_cooling, air_diag = air(e_air, temp, rh, c)
+
+    towers = {"liquid": (_scale(e_liq, 1 - f_dry), tower), **air_towers}
+
+    return towers, air_cooling, {"dry_frac": f_dry, **air_diag}
+
+
+# cooling models by name, as used in the `cooling` section of the config file
+COOLING = {"air": air, "liquid": liquid}
+
+
+def merge_towers(*towers):
+    """
+    Merge the tower dicts of several cooling model calls. Heat for towers with the same name is added.
+
+    Towers with the same name have the same constants if the calls used the same weather and Consts,
+    since the cooling models only change the constants based on those.
+    """
+    merged = {}
+    for t in towers:
+        for name, (heat, consts) in t.items():
+            if name in merged:
+                merged[name] = (merged[name][0] + heat, merged[name][1])
+            else:
+                merged[name] = (heat, consts)
+    return merged
+
+
+def tower_water(towers, temp, rh, mode, f_dry=0.0):
+    """
+    Calculate the water usage (in L) of the towers returned by the cooling models.
+
+    In "split" mode, each tower runs on its own. In "combined" mode, all heat goes to one shared tower.
+    The shared tower must make the coldest water that any loop needs, so it uses the air tower's
+    constants if there is one.
+
+    Returns (water in L, {tower name: (latent heat fraction, exit air temperature)}).
+    In "combined" mode, the only tower name is "combined".
+    """
+    if mode == "combined":
+        heat = sum(h for h, _ in towers.values())
+        consts = towers["air"][1] if "air" in towers else next(iter(towers.values()))[1]
+        towers = {"combined": (heat, consts)}
+
+    water = 0
+    stats = {}
+    for name, (heat, consts) in towers.items():
+        w, latent_frac, t_exit = water_usage(heat, temp, rh, f_dry, consts)
+        water = water + w
+        stats[name] = (latent_frac, t_exit)
+
+    return water, stats
 
 
 def water_usage(e_it, temp, rh, f_dry, consts=None):
@@ -85,7 +238,7 @@ def water_usage(e_it, temp, rh, f_dry, consts=None):
     # cold water temperature
     t_cold = np.maximum(t_wb + c.APPROACH, c.T_COLD_MIN)
     # exit air temperature
-    t_exit = t_cold + KAPPA * RANGE
+    t_exit = t_cold + c.KAPPA * c.RANGE
 
     # Step 3: Latent Heat Fraction
 

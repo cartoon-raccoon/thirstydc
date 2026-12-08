@@ -147,6 +147,68 @@ def positive_float(value: str) -> float:
         raise ValueError(f"{value} is not a finite number greater than 0")
     return result
 
+COOLING_MODELS = ("air", "liquid")
+TOWER_MODES = ("combined", "split")
+
+def get_choice(section, key, default, options):
+    """Read a config value that must be one of `options`."""
+    value = CONFIG.get(section, {}).get(key, default)
+    if value not in options:
+        print(f"error while parsing configuration key `{section}.{key}`: "
+              f"{value!r} is not one of {', '.join(options)}")
+        sys.exit(2)
+    return value
+
+def cooling_model(component, default):
+    return get_choice("cooling", component, default, COOLING_MODELS)
+
+def cpu_cooling_model():
+    return cooling_model("cpu", "air")
+
+def gpu_cooling_model():
+    return cooling_model("gpu", "liquid")
+
+def tower_mode():
+    return get_choice("models", "tower-mode", "combined", TOWER_MODES)
+
+def get_air_param(param, default, validate):
+    try:
+        return validate(CONFIG.get("models", {}).get("air", {}).get(param, default))
+    except ValueError as e:
+        print(f"error while parsing configuration key `models.air.{param}`: {e}")
+        sys.exit(2)
+
+def air_chiller_cop():
+    return get_air_param("chiller-cop", 5, positive_float)
+
+def air_water_temp():
+    return get_air_param("water-temp", 15, temperature)
+
+def air_econ_approach():
+    return get_air_param("econ-approach", 3, positive_float)
+
+def air_overhead():
+    return get_air_param("overhead", 0.03, fraction)
+
+def get_liquid_param(param, default, validate):
+    try:
+        return validate(CONFIG.get("models", {}).get("liquid", {}).get(param, default))
+    except ValueError as e:
+        print(f"error while parsing configuration key `models.liquid.{param}`: {e}")
+        sys.exit(2)
+
+def liq_capture_frac():
+    return get_liquid_param("capture-frac", 0.8, fraction)
+
+def liq_supply_temp():
+    return get_liquid_param("supply-temp", 35, temperature)
+
+def liq_loop_range():
+    return get_liquid_param("loop-range", 5, positive_float)
+
+def liq_dry_approach():
+    return get_liquid_param("dry-approach", 5, positive_float)
+
 def get_parameter(param, default, validate):
     try:
         return validate(CONFIG.get("parameters", {}).get(param, default))
