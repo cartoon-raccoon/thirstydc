@@ -150,7 +150,7 @@ def main():
                         help="energy to use in kWh (default 100)")
     parser.add_argument("-t", "--temp-range", type=valuerange(temperature), default=(-20, 50), metavar="START,END",
                         help="dry-bulb temperature range in deg C (default -20-50C)")
-    parser.add_argument("-r", "--humidity-range", type=valuerange(fraction), default=(0.0, 1.0), metavar="START,END",
+    parser.add_argument("-r", "--humidity-range", type=valuerange(fraction), default=(0.05, 0.99), metavar="START,END",
                         help="relative humidity as a fraction (default 0.0-1.0)")
     parser.add_argument("-T", "--temperature", type=temperature, default=None,
                         help="fixed temperature for the cooling sweep")
