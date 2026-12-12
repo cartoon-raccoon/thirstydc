@@ -4,3 +4,4 @@ plots/
 expideas/
 __pycache__/
 __pycache__/
+.venv/

@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 
 """
 Runs a full model sweep as well as a min-sweep, and then generates plots for each.

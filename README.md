@@ -10,23 +10,36 @@ ThirstyDC builds on the work done by the [OpenDC-STEAM](https://arxiv.org/pdf/26
 
 ThirstyDC was developed on a Unix-like system, and so uses conventions specific to Unix. It has not been tested on Windows.
 
-Using a virtual environment is recommended, as some Linux distros do not allow `pip` to modify system-wide packages.
+ThirstyDC uses Python 3.12 for the model and Java 21 to build OpenDC. 
 
-Install any dependencies using `pip`:
+Once you install these dependencies, run from the project root:
 
-```bash
-pip install -r requirements.txt
-```
+1. Get OpenDC submodule and build it:
 
-To install dependencies system-wide on Arch (requires `sudo`):
+   ```bash
+   git submodule update --init
+   cd opendc && ./gradlew :opendc-cli:installDist && cd ..
+   ```
 
-```bash
-pacman -S python-<package name>
-```
+2. Install Python env:
 
-### Installing OpenDC
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   pip install -r requirements.txt
+   ```
 
-Instructions for installing OpenDC can be found in its [documentation](https://opendc.org/learn/getting-started/installation). Note that ThirstyDC expects `opendc` on the path, however you can change the exact executable name in the configuration.
+3. Download the OpenDC-STEAM workload and carbon traces from [Zenodo](https://zenodo.org/records/19134788) into `../STEAM-Artifact`:
+
+   ```bash
+   scripts/fetch_steam_artifacts.sh
+   ```
+
+4. Fetch the weather traces (see [Weather Traces](#weather-traces)):
+
+   ```bash
+   python scripts/fetch_weather.py
+   ```
 
 ## Usage
 

@@ -1,4 +1,4 @@
-#!/usr/bin/python3
+#!/usr/bin/env python3
 """
 Fetches weather traces from the OpenMeteo Historical API.
 
