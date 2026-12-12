@@ -1,0 +1,3 @@
+[submodule "opendc"]
+	path = opendc
+	url = https://github.com/atlarge-research/opendc.git

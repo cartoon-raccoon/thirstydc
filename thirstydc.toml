@@ -6,8 +6,7 @@
 # If not present, falls back to the STEAM_ARTIFACT environment variable,
 # and if that too fails, falls back to the below default.
 steam-artifact = "../STEAM-Artifact"
-# the OpenDC executable to use. By default
-opendc-command = "opendc"
+opendc-command = "opendc/opendc-cli/build/install/OpenDCExperimentRunner/bin/opendc"
 trace-filename = "thirstydc"
 
 # the directories containing the trace files, relative to general.steam-artifact.
