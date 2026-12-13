@@ -12,7 +12,7 @@ For every combination of workload, host count and region, this:
 
 With no other arguments, `run` uses the default setup of the STEAM paper for each
 workload (Table II): surf on 277 hosts in NL, marconi on 972 hosts in IT and
-borg on 1534 hosts in US-NY-NYIS.
+borg on 1534 hosts in US-CAR-DUK.
 
 Experiments run one after another, because each of them is extremely RAM-intensive.
 

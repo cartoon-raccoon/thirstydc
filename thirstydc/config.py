@@ -121,7 +121,7 @@ def temperature(value: str) -> float:
         result = float(value)
     except ValueError:
         raise ValueError(f"{value!r} is not a number")
-    if not -50.0 <= result <= 50.0:  # also rejects nan
+    if not -20.0 <= result <= 50.0:  # also rejects nan
         raise ValueError(f"{value} is not between -20 and +50")
     return result
 
