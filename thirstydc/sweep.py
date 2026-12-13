@@ -110,7 +110,7 @@ class CoolingSweep:
         self.e_it = energy
         self.nsteps = nsteps
         self.temp = temp if temp is not None else DEFAULT_TEMP_C
-        self.rh = rh if temp is not None else DEFAULT_RH
+        self.rh = rh if rh is not None else DEFAULT_RH
         self.mode= mode if mode is not None else tower_mode()
         self.data = None
 
