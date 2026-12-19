@@ -421,3 +421,8 @@ def cooling_sweep(e_it, nsteps, temp=None, rh=None, mode=None):
         "t_dry": temp,
         "rh": rh,
     })
+
+
+def cooling_temp_sweep(e_it, temp_range, nsteps, rh=None, mode=None):
+    temps = np.linspace(temp_range[0], temp_range[1], nsteps + 1)
+    return pd.concat([cooling_sweep(e_it, nsteps, t, rh, mode) for t in temps], ignore_index=True)

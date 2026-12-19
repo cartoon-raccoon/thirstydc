@@ -106,9 +106,11 @@ class CoolingSweep:
     A sweep across the model, with respect to cooling technology.
     """
 
-    def __init__(self, energy, nsteps, temp=None, rh=None, mode=None):
+    def __init__(self, energy, nsteps, temp=None, rh=None, mode=None, temp_range=None):
         self.e_it = energy
         self.nsteps = nsteps
+        # if a temp range is given, temp is unused
+        self.temp_range = temp_range
         self.temp = temp if temp is not None else DEFAULT_TEMP_C
         self.rh = rh if rh is not None else DEFAULT_RH
         self.mode= mode if mode is not None else tower_mode()
@@ -116,10 +118,15 @@ class CoolingSweep:
 
 
     def name(self) -> str:
-        return "coolingsweep_{}-{}kWh-{}C-{}-x{}".format(
+        if self.temp_range is None:
+            temp = self.temp
+        else:
+            temp = "{}-{}".format(self.temp_range[0], self.temp_range[1])
+
+        return "coolingsweep_{}_{}kWh_{}C_{}_x{}".format(
             self.mode,
             self.e_it,
-            self.temp,
+            temp,
             self.rh,
             self.nsteps
         )
@@ -139,7 +146,14 @@ class CoolingSweep:
 
     def run(self):
         """Run the model sweep, saving the results internally."""
-        self.data = model.cooling_sweep(self.e_it, self.nsteps, self.temp, self.rh, self.mode)
+        if self.temp_range is None:
+            self.data = model.cooling_sweep(self.e_it, self.nsteps, self.temp, self.rh, self.mode)
+        else:
+            self.data = model.cooling_temp_sweep(self.e_it, self.temp_range, self.nsteps, self.rh, self.mode)
+
+
+    def get_data(self) -> pd.DataFrame:
+        return self.data
 
 
     def write_to_file(self):

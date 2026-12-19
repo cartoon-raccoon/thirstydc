@@ -141,6 +141,36 @@ def generate_lineplots(sweep: Sweep, filename=None):
     plt.close(fig)
 
 
+def generate_cooling_contour(sweep: CoolingSweep, filename=None):
+    fileext = ".png"
+
+    output_dir = Path("./plots")
+    output_dir.mkdir(exist_ok=True)
+
+    name = filename or "contour_" + sweep.name()
+    output_path = output_dir / (name + fileext)
+
+    data = sweep.get_data()
+    data = data.assign(air_pct=data["air_energy"] / sweep.e_it * 100)
+    grid = data.pivot(index="air_pct", columns="t_dry", values="water_use")
+
+    x = grid.columns.to_numpy() # dry-bulb temp
+    y = grid.index.to_numpy() # share of air cooled energy
+    z = grid.to_numpy() # shape len y, len x
+
+    fig, ax = plt.subplots(layout="constrained")
+
+    cs = ax.contourf(x, y, z, levels=20, cmap="viridis")
+    ax.set_xlabel("Dry-Bulb Temperature (C degrees)")
+    ax.set_ylabel("IT Energy on Air-Cooled Hardware (%)")
+
+    cbar = fig.colorbar(cs)
+    cbar.ax.set_ylabel("Water Usage (L)")
+
+    fig.savefig(output_path, dpi=200, transparent=False)
+    plt.close(fig)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 
@@ -152,8 +182,6 @@ def main():
                         help="dry-bulb temperature range in deg C (default -20-50C)")
     parser.add_argument("-r", "--humidity-range", type=valuerange(fraction), default=(0.05, 0.99), metavar="START,END",
                         help="relative humidity as a fraction (default 0.0-1.0)")
-    parser.add_argument("-T", "--temperature", type=temperature, default=None,
-                        help="fixed temperature for the cooling sweep")
     parser.add_argument("-R", "--humidity", type=fraction, default=None,
                         help="fixed humidity for the cooling sweep")
     parser.add_argument("-m", "--mode", type=str, default=None,
@@ -168,7 +196,7 @@ def main():
 
     sweep.write_to_file()
 
-    coolingsweep = CoolingSweep(args.energy, args.steps, args.temperature, args.humidity, args.mode)
+    coolingsweep = CoolingSweep(args.energy, args.steps, rh=args.humidity, mode=args.mode, temp_range=args.temp_range)
 
     coolingsweep.run()
 
@@ -176,6 +204,7 @@ def main():
 
     generate_contours(sweep)
     generate_lineplots(sweep)
+    generate_cooling_contour(coolingsweep)
 
 if __name__ == "__main__":
     main()
