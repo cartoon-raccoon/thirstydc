@@ -50,6 +50,7 @@ FILEEXT = ".png"
 # categorical colours, checked for colour-blind separation on a white background
 COLOUR_1 = "#257de0"  # blue
 COLOUR_2 = "#f47230"  # orange
+COLOUR_3 = "#7b2d8e"  # purple
 
 
 def load_results(workload: Workload, hosts: int, region: str,
@@ -172,11 +173,39 @@ def plot_wue(results: pd.DataFrame, title: str, path: Path):
     plt.close(fig)
 
 
+def plot_wue_range(runs: dict[str, pd.DataFrame], title: str, path: Path):
+    """Plot the WUE range (min to max) of each cooling mode, one bar per run, with the overlap of the two ranges."""
+    fig, ax = plt.subplots(figsize=(7, 1 + len(runs)), layout="constrained")
+
+    for i, (label, results) in enumerate(runs.items()):
+        data = results[results["energy"] > 0]
+        wue = (data["total_water"] / data["energy"]).groupby(data["economizer"].astype(bool))
+        (c0, e0), (c1, e1) = wue.min(), wue.max()
+        lo, hi = max(c0, e0), min(c1, e1)
+        ax.barh(label, e1 - e0, left=e0, color=COLOUR_2, label=None if i else "Economizer")
+        ax.barh(label, c1 - c0, left=c0, color=COLOUR_1, label=None if i else "Chiller")
+        ax.barh(label, max(hi - lo, 0), left=lo, color=COLOUR_3, label=None if i else "Overlap")
+
+    ax.invert_yaxis()
+    ax.set_xlim(left=0)
+    ax.set_xlabel("WUE (L/kWh)")
+    ax.grid(axis="x", alpha=0.3)
+    ax.set_axisbelow(True)
+    handles, labels = ax.get_legend_handles_labels()
+    ax.legend([handles[i] for i in (0, 2, 1)], [labels[i] for i in (0, 2, 1)],
+              loc="lower left", bbox_to_anchor=(0, 1), ncols=3, frameon=False)
+
+    fig.suptitle(title)
+    fig.savefig(path, dpi=200, transparent=False)
+    plt.close(fig)
+
+
 # plot name: (plot function, columns that it reads)
 PLOTS = {
     "timeseries": (plot_timeseries, ["time", "total_water", "energy", "cpu_energy",
                                      "gpu_energy", "t_dry", "t_wet", "economizer"]),
     "wue": (plot_wue, ["total_water", "energy", "t_wet", "economizer"]),
+    "wue_range": (plot_wue_range, ["total_water", "energy", "economizer"]),
 }
 
 
@@ -206,6 +235,7 @@ def main():
     plot, columns = PLOTS[args.plot]
     params = Params(args.temp, args.humidity)
     PLOT_DIR.mkdir(exist_ok=True)
+    runs = {}
 
     for name in args.workloads:
         workload = Workload(WorkloadName(name), args.hosts, args.regions, params)
@@ -221,9 +251,17 @@ def main():
                 results = load_results(workload, hosts, region, args.opendc, args.reprocess)
                 check_columns(results, columns, label)
 
+                if args.plot == "wue_range":
+                    runs[name] = results
+                    continue
+
                 path = PLOT_DIR / f"{args.plot}_{label}{FILEEXT}"
                 plot(results, f"{name} — {hosts} hosts — {region}", path)
                 print(f"Plot written to {path}")
+
+    if runs:
+        path = PLOT_DIR / f"wue_range_{'_'.join(args.workloads)}{FILEEXT}"
+        plot(runs, "WUE Ranges by Cooling Mode", path)
 
 
 if __name__ == "__main__":
